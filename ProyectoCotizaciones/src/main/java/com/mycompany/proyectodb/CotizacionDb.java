@@ -47,6 +47,15 @@ private final String password = System.getenv().getOrDefault("COT_DB_PASSWORD", 
     private Cotizacion uno(String sql,Object valor) { try(ResultSet r=consultar(sql,valor)) { return r!=null && r.next()?leer(r):null; } catch(SQLException e) { error=e.getMessage(); return null; } }
     public Object buscarId(int id) { return uno("SELECT * FROM Cotizacion WHERE idCotizacion=?",id); }
     public Object buscar(String num) { return uno("SELECT * FROM Cotizacion WHERE numCotizacion=?",num); }
-    public ResultSet buscarActivos() { return consultar("SELECT * FROM Cotizacion WHERE status=? ORDER BY idCotizacion",0); }
-    public ResultSet buscarNoActivos() { return consultar("SELECT * FROM Cotizacion WHERE status=? ORDER BY idCotizacion",1); }
+
+    // Punto 28: consultar cotizaciones por estado (0 = activa, 1 = inactiva).
+    public ResultSet mostrarTabla(int status) {
+        if (status != 0 && status != 1) {
+            error = "Estado inválido: debe ser 0 o 1.";
+            return null;
+        }
+        return consultar("SELECT * FROM Cotizacion WHERE status=? ORDER BY idCotizacion",status);
+    }
+    public ResultSet buscarActivos() { return mostrarTabla(0); }
+    public ResultSet buscarNoActivos() { return mostrarTabla(1); }
 }

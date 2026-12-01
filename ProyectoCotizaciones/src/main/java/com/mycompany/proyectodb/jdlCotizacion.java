@@ -24,7 +24,7 @@ public class jdlCotizacion extends JDialog {
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         construir(); limpiar(); deshabilitar();
         addWindowListener(new WindowAdapter(){public void windowClosing(WindowEvent e){cerrarVentana();}});
-        pack(); setMinimumSize(new Dimension(760,520)); setLocationRelativeTo(null); cargarTabla();
+        pack(); setMinimumSize(new Dimension(760,520)); setLocationRelativeTo(null); llenarTabla();
     }
     private void construir() {
         JPanel raiz=new JPanel(new BorderLayout(12,12)); raiz.setBorder(BorderFactory.createEmptyBorder(16,16,16,16)); setContentPane(raiz);
@@ -40,7 +40,7 @@ public class jdlCotizacion extends JDialog {
         btnLimpiar.addActionListener(e->{limpiar(); if(!editando) deshabilitar();});
         btnCancelar.addActionListener(e->{limpiar();deshabilitar();}); btnCerrar.addActionListener(e->cerrarVentana());
         btnGuardar.addActionListener(e->guardar()); btnBuscar.addActionListener(e->buscar()); btnHabilitar.addActionListener(e->cambiarEstado(true)); btnDeshabilitar.addActionListener(e->cambiarEstado(false));
-        cmbStatus.addActionListener(e->{limpiar();deshabilitar();cargarTabla();});
+        cmbStatus.addActionListener(e->{limpiar();deshabilitar();llenarTabla();});
         tbDatos.getSelectionModel().addListSelectionListener(e->{if(!e.getValueIsAdjusting() && tbDatos.getSelectedRow()>=0){int id=(Integer)modelo.getValueAt(tbDatos.getSelectedRow(),0); Cotizacion c=(Cotizacion)db.buscarId(id); if(c!=null) mostrarDatos(c); else mostrarMensaje(db.getError());}});
         spnPorcentaje.addChangeListener(e->calcular()); txtPrecio.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){public void insertUpdate(javax.swing.event.DocumentEvent e){calcular();}public void removeUpdate(javax.swing.event.DocumentEvent e){calcular();}public void changedUpdate(javax.swing.event.DocumentEvent e){calcular();}});
     }
@@ -55,10 +55,25 @@ public class jdlCotizacion extends JDialog {
     public Cotizacion llenarObjeto(){return new Cotizacion(cotizacion.getIdCotizacion(),txtNumCotizacion.getText().trim(),txtDescripcion.getText().trim(),((Number)spnPorcentaje.getValue()).floatValue(),Float.parseFloat(txtPrecio.getText().trim()),plazo(),new java.sql.Date(jdcFecha.getDate().getTime()),cotizacion.getStatus());}
     public void mostrarDatos(Cotizacion c){cotizacion=c;txtNumCotizacion.setText(c.getNumCotizacion());txtDescripcion.setText(c.getDescripcion());txtPrecio.setText(Float.toString(c.getPrecio()));spnPorcentaje.setValue((double)c.getPorcentaje());jdcFecha.setDate(c.getFecha());(c.getPlazos()==48?rdb48:c.getPlazos()==36?rdb36:c.getPlazos()==24?rdb24:rdb12).setSelected(true);mostrarCalculos(c);habilitar();btnHabilitar.setEnabled(c.getStatus()==1);btnDeshabilitar.setEnabled(c.getStatus()==0);}
     public void mostrarMensaje(String mensaje){JOptionPane.showMessageDialog(this,mensaje);}
-    private void guardar(){if(!validar())return;Cotizacion c=llenarObjeto();int r=c.getIdCotizacion()==0?db.insertar(c):db.actualizar(c);if(r>0){mostrarMensaje("Cotización guardada.");limpiar();deshabilitar();cargarTabla();}else mostrarMensaje(r<0?db.getError():"No se guardaron cambios.");}
+    private void guardar(){if(!validar())return;Cotizacion c=llenarObjeto();int r=c.getIdCotizacion()==0?db.insertar(c):db.actualizar(c);if(r>0){mostrarMensaje("Cotización guardada.");limpiar();deshabilitar();llenarTabla();}else mostrarMensaje(r<0?db.getError():"No se guardaron cambios.");}
     private void buscar(){String n=txtNumCotizacion.getText().trim();if(n.isEmpty()){mostrarMensaje("Escribe el número de cotización.");return;}Cotizacion c=(Cotizacion)db.buscar(n);if(c!=null)mostrarDatos(c);else mostrarMensaje(db.getError().isEmpty()?"Cotización no encontrada.":db.getError());}
-    private void cambiarEstado(boolean activo){if(cotizacion.getIdCotizacion()==0)return;int r=activo?db.habilitar(cotizacion.getIdCotizacion()):db.deshabilitar(cotizacion.getIdCotizacion());if(r>0){limpiar();deshabilitar();cargarTabla();}else mostrarMensaje(r<0?db.getError():"Sin cambios.");}
-    private void cargarTabla(){modelo.setRowCount(0);try(ResultSet r=cmbStatus.getSelectedIndex()==0?db.buscarActivos():db.buscarNoActivos()){if(r==null){mostrarMensaje("No se pudo consultar MySQL: "+db.getError());return;}while(r.next()){Cotizacion c=CotizacionDb.leer(r);modelo.addRow(new Object[]{c.getIdCotizacion(),c.getNumCotizacion(),c.getDescripcion(),c.getPrecio(),c.getFecha()});}}catch(SQLException e){mostrarMensaje(e.getMessage());}}
+    private void cambiarEstado(boolean activo){if(cotizacion.getIdCotizacion()==0)return;int r=activo?db.habilitar(cotizacion.getIdCotizacion()):db.deshabilitar(cotizacion.getIdCotizacion());if(r>0){limpiar();deshabilitar();llenarTabla();}else mostrarMensaje(r<0?db.getError():"Sin cambios.");}
+
+    // Punto 29: llenar la JTable con las cotizaciones del filtro seleccionado.
+    public void llenarTabla(){
+        modelo.setRowCount(0);
+        int estado = cmbStatus.getSelectedIndex();
+        try(ResultSet r = db.mostrarTabla(estado)) {
+            if(r == null){
+                mostrarMensaje("No se pudo consultar MySQL: " + db.getError());
+                return;
+            }
+            while(r.next()){
+                Cotizacion c = CotizacionDb.leer(r);
+                modelo.addRow(new Object[]{c.getIdCotizacion(), c.getNumCotizacion(), c.getDescripcion(), c.getPrecio(), c.getFecha()});
+            }
+        }catch(SQLException e){mostrarMensaje(e.getMessage());}
+    }
     private void cerrarVentana(){if(JOptionPane.showConfirmDialog(this,"¿Deseas cerrar la ventana?","Confirmar",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){db.cerrar();dispose();}}
     public static void main(String[] args){SwingUtilities.invokeLater(()->new jdlCotizacion().setVisible(true));}
 }
